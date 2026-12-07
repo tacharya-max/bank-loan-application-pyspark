@@ -1,0 +1,7 @@
+
+loan_purpose,purpose_category,risk_level
+Home,Secured,Low
+Car,Secured,Medium
+Education,Unsecured,Medium
+Personal,Unsecured,High
+Business,Commercial,High
