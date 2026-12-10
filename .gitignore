@@ -14,3 +14,9 @@ derby.log
 
 # Jupyter
 .ipynb_checkpoints/
+
+# Large generated datasets
+data/large/
+
+# Spark generated output
+data/output/
