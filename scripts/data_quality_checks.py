@@ -44,7 +44,6 @@ print("Extra duplicate rows:", duplicate_extra_rows)
 
 duplicate_groups.show(10, truncate=False)
 
-# Show all records having duplicate applicant IDs
 print("\nDUPLICATE ID RECORD DETAILS")
 
 duplicate_records = df.join(
@@ -58,7 +57,6 @@ duplicate_records.orderBy("applicant_id").show(
     truncate=False
 )
 
-# Check exact duplicate rows
 print("\nEXACT DUPLICATE ROW CHECK")
 
 print(

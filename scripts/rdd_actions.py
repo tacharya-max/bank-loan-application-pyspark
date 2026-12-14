@@ -23,7 +23,6 @@ for record in data_rdd.take(5):
 print("\nFirst record:")
 print(data_rdd.first())
 
-# Total loan amount
 loan_amounts = data_rdd.map(
     lambda line: float(line.split(",")[5])
 )
@@ -34,7 +33,6 @@ total_loan_amount = loan_amounts.reduce(
 
 print("\nTotal loan amount:", total_loan_amount)
 
-# Collect only small aggregated data
 status_counts = (
     data_rdd
     .map(lambda line: (line.split(",")[9], 1))
