@@ -393,3 +393,220 @@ All final window validations passed successfully.
 - Used Decimal arithmetic for financial validation.
 - Limited `collect()` operations to small validation datasets.
 - Kept generated datasets and analytical outputs outside Git tracking.
+
+
+## Module 6: Execution Internals & Performance Basics
+
+### Part A: Performance Basics
+
+#### 1. Execution Plan Analysis
+
+Analyzed three pipelines using explain():
+
+- Filter and Select:
+  FileScan -> Filter -> Project.
+  No shuffle required because each partition processes
+  its own records independently.
+
+- GroupBy:
+  FileScan -> Partial HashAggregate -> Exchange
+  -> Final HashAggregate.
+  Shuffle is required to bring partial results
+  with the same loan purpose together.
+
+- Join:
+  BroadcastHashJoin with BroadcastExchange.
+  Spark broadcasts the small reference dataset,
+  avoiding a regular shuffle of the large dataset.
+
+#### 2. Caching Benchmark
+
+The cleaned loan dataset was reused to generate
+loan status, loan purpose, and employment reports.
+
+Initial benchmark:
+- Without cache: 1.5040 seconds
+- Cached reports: 1.6088 seconds
+- Total cached time: 3.6206 seconds
+
+Improved benchmark:
+- Shuffle partitions: 16
+- Repetitions: 5
+- Without cache median: 1.1971 seconds
+- With cache median: 0.2937 seconds
+- Cache creation: 1.4351 seconds
+- Total without cache: 5.9880 seconds
+- Total with cache: 3.0342 seconds
+- Report speedup: 4.08x
+- Overall time reduction: 49.3%
+
+Execution Plan Comparison:
+
+- Without cache: FileScan, Filter, Deduplication
+  Exchange, and Aggregation Exchange.
+
+- With cache: InMemoryTableScan and Aggregation
+  Exchange.
+
+Caching avoids repeated CSV scanning, filtering,
+and deduplication across downstream reports.
+The aggregation shuffle is still required.
+
+Decision:
+Cache the cleaned DataFrame when it is repeatedly
+used for multiple reports. Release it using unpersist()
+after processing.
+
+Caching is not always beneficial for small workloads.
+The benchmark demonstrates the benefit of reuse,
+but partition settings and execution order may also
+influence the results.
+
+#### 3. Shuffle Partition Optimization
+
+Available parallelism: 8
+Adaptive Query Execution: Disabled for this experiment.
+
+| Partitions | Average Time (seconds) |
+|------------|------------------------|
+| 2          | 0.3003                 |
+| 16         | 0.2294                 |
+| 32         | 0.2320                 |
+| 200        | 0.4067                 |
+| 500        | 0.6896                 |
+
+Decision:
+Use 16 as the starting shuffle partition setting
+for the tested workload.
+
+It achieved a 1.77x speedup compared to the default
+200 partitions. Too many partitions increased
+task scheduling overhead.
+
+This setting is workload-specific and should be
+re-evaluated when the dataset or cluster size changes.
+
+Dataset: Bank Loan Applications
+Total input records: 204039
+CSV size: Approximately 14.4 MiB
+
+### Part B: Spark Internals
+
+#### 4. Catalyst Optimizer
+
+Analyzed all four execution plan phases using explain(True):
+
+- Parsed Logical Plan
+- Analyzed Logical Plan
+- Optimized Logical Plan
+- Physical Plan
+
+Observed optimizations:
+
+- Constant Folding:
+  Replaced 100 + 50 with the constant value 150.
+
+- Filter Combining:
+  Combined two filter conditions into one.
+
+- Column Pruning:
+  Reduced the required CSV columns from 11 to 3.
+
+- Predicate Pushdown:
+  Passed filter conditions to the CSV reader.
+
+#### 5. Tungsten and Code Generation
+
+The physical plan displayed *(1) for Filter and Project,
+indicating that these operators belong to the same
+whole-stage code generation group.
+
+Tungsten improves execution efficiency through
+memory management and code generation.
+
+#### 6. Jobs, Stages and Tasks
+
+Verified actual execution using Spark UI.
+
+Total completed jobs: 4
+Total completed stages: 5
+Total completed tasks: 29
+
+| Pipeline | Jobs | Stages | Tasks |
+|----------|------|--------|-------|
+| CSV Setup | 2 | 2 | 5 |
+| Narrow | 1 | 1 | 4 |
+| Wide | 1 | 2 | 20 |
+
+Narrow Pipeline:
+- Filter and Select
+- Stage 2: 4 tasks
+- No shuffle
+
+Wide Pipeline:
+- Filter and GroupBy aggregation
+- Stage 3: 4 tasks
+- Shuffle write: 1607 bytes
+- Stage 4: 16 tasks
+- Shuffle read: 1607 bytes
+
+The groupBy operation creates a shuffle boundary
+because partial results for the same loan purpose
+must be combined across partitions.
+
+Partial aggregation reduced the amount of data
+transferred during the shuffle.
+
+#### 7. Complex Pipeline Execution Analysis
+
+Analyzed the Module 5 window_comparisons.py pipeline
+using Spark UI.
+
+The pipeline includes:
+- Parquet reading
+- Filtering and derived columns
+- Monthly groupBy aggregations
+- Window functions (lag and lead)
+- Conditional transformations
+- Caching and validation
+- Parquet output
+
+Actual Spark UI results:
+- Completed jobs: 25
+- Completed stages: 25
+- Skipped stages: 37
+- Completed tasks: 1651
+- Failed jobs reported: 0
+
+Observed shuffle boundaries:
+
+| Stage | Tasks | Shuffle Read | Shuffle Write |
+|-------|-------|--------------|---------------|
+| 1     | 8     | -            | 472 B         |
+| 3     | 1     | 472 B        | -             |
+| 10    | 8     | -            | 49.9 KiB      |
+| 12    | 1     | 49.9 KiB     | 1803 B        |
+| 15    | 200   | 1803 B       | -             |
+| 48    | 200   | -            | 11 KiB        |
+| 52    | 1     | 11 KiB       | -             |
+
+GroupBy and distinct operations require data
+redistribution across partitions.
+
+Window functions require appropriate partitioning
+and sorting based on loan purpose and month.
+
+Adaptive Query Execution can generate multiple jobs
+for a single action.
+
+Skipped stages indicate that Spark can reuse
+previously available intermediate results.
+
+This experiment demonstrates how complex pipelines
+are divided into jobs, stages, and parallel tasks.
+
+### Conclusion
+
+Execution plans, caching benchmarks, partition tuning,
+Catalyst optimizations, and Spark UI analysis were
+successfully applied to the Bank Loan Application dataset.
