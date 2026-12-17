@@ -610,3 +610,42 @@ are divided into jobs, stages, and parallel tasks.
 Execution plans, caching benchmarks, partition tuning,
 Catalyst optimizations, and Spark UI analysis were
 successfully applied to the Bank Loan Application dataset.
+
+
+## Module 7 – Performance Tuning
+
+### Data Skew
+- Generated a skewed dataset with 203,970 records, where Personal Loan accounted for 88.09% of the data.
+- Identified uneven partition distribution and slow tasks using Spark UI.
+
+### Salting
+- Applied deterministic hash-based salting with 16 salt buckets only to the hot key.
+- Reduced maximum partition load from 179,675 to 45,982 records.
+- Reduced maximum task duration from approximately 200 ms to 59 ms.
+- Reduced average execution time from 0.0923s to 0.0485s (47.45%).
+- Used two-level aggregation to preserve result accuracy.
+
+### Broadcast Join
+- Used Broadcast Join for the five-record loan purpose reference table to avoid unnecessary large-table join shuffles.
+- Verified BroadcastHashJoin using the physical execution plan.
+- Reduced execution time from 0.1421s to 0.0471s (66.84%).
+- Validated identical results for both join strategies.
+
+### Auto Broadcast Join Threshold
+- Tested disabled, 1-byte, and default 10 MB thresholds.
+- Verified that manual broadcast works even when automatic broadcasting is disabled.
+- All four tests returned identical joined record counts.
+
+### Executor Memory and Cores
+- Compared local parallelism using 2, 4, and 8 cores.
+- Average execution times: 0.1419s, 0.0923s, and 0.0977s respectively.
+- Selected 4 cores for the current local workload based on benchmark results.
+- Proposed 9 executors with 4 cores, 16 GB memory, and 2 GB memory overhead per executor for a hypothetical 100 GB workload across three workers.
+- Distributed configuration requires actual cluster validation.
+
+### Spark UI Analysis
+- Compared task durations, shuffle records, and partition distribution before and after optimization.
+- Verified improved workload distribution and reduced task bottlenecks.
+- Validated result accuracy across all performance tests.
+
+All performance improvements are based on local benchmark results.

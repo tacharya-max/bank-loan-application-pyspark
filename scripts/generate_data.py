@@ -12,15 +12,17 @@ random.seed(42)
 parser = argparse.ArgumentParser()
 
 parser.add_argument("--rows", type=int, default=200000)
+parser.add_argument("--skewed", action="store_true")
 
 args = parser.parse_args()
 
 TOTAL_RECORDS = args.rows
 
-
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-OUTPUT_DIR = BASE_DIR / "data" / "large"
+OUTPUT_DIR = BASE_DIR / "data" / (
+    "skewed" if args.skewed else "large"
+)
 
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -59,18 +61,18 @@ def generate_record(i):
         days=random.randint(0, 364)
     )
 
-    # Missing values
+    
     if random.random() < 0.03:
         income = None
 
-    # Inconsistent employment formats
+    
     if random.random() < 0.02:
         employment = employment.lower()
 
     if random.random() < 0.02:
         employment = None
 
-    # Inconsistent date formats
+    
     formatted_date = application_date.isoformat()
 
     if random.random() < 0.02:
@@ -83,7 +85,17 @@ def generate_record(i):
         "employment_status": employment,
         "credit_score": random.randint(300, 850),
         "loan_amount": random.randint(50000, 1500000),
-        "loan_purpose": random.choice(loan_purposes),
+        
+        "loan_purpose": (
+            random.choices(
+                loan_purposes,
+                weights=[3, 3, 3, 88, 3],
+                k=1
+            )[0]
+            if args.skewed
+            else random.choice(loan_purposes)
+        ),
+
         "loan_term": random.choice([12, 24, 36, 48, 60]),
         "application_date": formatted_date,
         "loan_status": random.choice(loan_statuses),
@@ -108,7 +120,7 @@ with open(CSV_FILE, "w", newline="") as csv_file, \
 
         json_file.write(json.dumps(record) + "\n")
 
-        # Add duplicate records
+        
         if random.random() < 0.02:
 
             writer.writerow(record)
@@ -119,6 +131,8 @@ with open(CSV_FILE, "w", newline="") as csv_file, \
 
 
 print("\nLoan datasets generated successfully!")
+
+print("Dataset type:", "Skewed" if args.skewed else "Normal")
 
 print("Original records:", TOTAL_RECORDS)
 print("Duplicate records:", duplicate_count)

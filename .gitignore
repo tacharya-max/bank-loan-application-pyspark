@@ -20,3 +20,4 @@ data/large/
 
 # Spark generated output
 data/output/
+data/skewed/
